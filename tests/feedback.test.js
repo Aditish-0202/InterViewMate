@@ -139,3 +139,71 @@ test('an overloaded default model is skipped on the next submission after fallba
   assert.equal((await submit()).status, 200);
   assert.deepEqual(models, ['gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-3.5-flash']);
 });
+
+const bothKeys = { ...env, GROQ_API_KEY: 'fixture-groq-key' };
+const physicsInput = { questionId: 'physics-current', answer: physicsAnswer };
+function groqResponse(feedback) {
+  return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(feedback) } }] });
+}
+
+for (const [name, primaryFailure] of [
+  ['capacity', () => new Response(null, { status: 503 })],
+  ['rate limit', () => new Response(null, { status: 429 })],
+  ['timeout', () => { throw new DOMException('Timed out', 'TimeoutError'); }],
+  ['network', () => { throw new TypeError('Network failure'); }],
+]) {
+  test('fixture: independently scores Physics after Gemini ' + name, async () => {
+    const calls = [];
+    const response = await attempt(physicsInput, async (url, options) => {
+      calls.push(new URL(url).hostname);
+      if (calls.length === 1) {
+        assert.equal(options.headers.Authorization, undefined);
+        return primaryFailure();
+      }
+      assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+      assert.equal(options.headers.Authorization, 'Bearer fixture-groq-key');
+      assert.equal(options.headers['x-goog-api-key'], undefined);
+      const body = JSON.parse(options.body);
+      assert.equal(body.model, 'openai/gpt-oss-20b');
+      assert.equal(body.response_format.json_schema.strict, true);
+      assert.match(body.messages[0].content, /same at every point/);
+      assert.deepEqual(JSON.parse(body.messages[1].content), { candidateAnswer: physicsAnswer });
+      return groqResponse({ ...physicsFixture, total: 100 });
+    }, bothKeys);
+    assert.deepEqual(calls, ['generativelanguage.googleapis.com', 'api.groq.com']);
+    assert.match(response.headers.get('Server-Timing'), /^groq;/);
+    assert.deepEqual(await response.json(), { ...physicsFixture, total: 10 });
+  });
+}
+
+test('fixture: valid primary feedback and explicit blocks both stop before fallback', async () => {
+  for (const [primary, expected] of [
+    [modelResponse(physicsFixture), 200],
+    [Response.json({ promptFeedback: { blockReason: 'SAFETY' } }), 422],
+  ]) {
+    let calls = 0;
+    const response = await attempt(physicsInput, async () => { calls++; return primary; }, bothKeys);
+    assert.equal(response.status, expected);
+    assert.equal(calls, 1);
+  }
+});
+
+test('fixture: validates an irrelevant answer scored by Groq alone', async () => {
+  const response = await attempt({ ...physicsInput, answer: 'idk' }, async () => groqResponse(nonAnswerFixture), { GROQ_API_KEY: 'fixture' });
+  assert.deepEqual(await response.json(), { ...nonAnswerFixture, total: 0 });
+});
+
+test('fixture: no score is returned if both providers fail or backup output is invalid', async () => {
+  for (const [backup, status] of [
+    [new Response(null, { status: 429 }), 429],
+    [new Response(null, { status: 401 }), 502],
+    [new Response(null, { status: 503 }), 502],
+    [groqResponse({ ...physicsFixture, scores: { ...physicsFixture.scores, clarity: { score: 7, reason: 'Invalid' } } }), 502],
+    [Response.json({ choices: [{ finish_reason: 'length' }] }), 502],
+  ]) {
+    const response = await attempt(physicsInput, async url =>
+      new URL(url).hostname === 'api.groq.com' ? backup : new Response(null, { status: 503 }), bothKeys);
+    assert.equal(response.status, status);
+    assert.deepEqual(Object.keys(await response.json()), ['error']);
+  }
+});
