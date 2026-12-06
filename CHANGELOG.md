@@ -1,5 +1,11 @@
 # Changelog — InterviewMate AI
 
+## 6 December 2026 — Groq becomes the default provider
+- Reordered server evaluation to try **Groq first**, then Gemini, then Cohere when multiple keys are configured.
+- Groq failures (rate limit, timeout, network error, 5xx, or invalid output) now fall through to the next configured provider instead of failing the request.
+- Kept the 75-second total budget and the same schema validation, score bounds and computed total.
+- Updated tests, `.env.example`, README and architecture notes for the new provider order.
+
 ## 22 November 2026 — Milestone 2 preparation
 - Built and pushed a Next.js mock interview app, with three roles, Physics/Mathematics teacher tracks and eight curated questions (initial application commit `69912744`).
 - Introduced a server-side Gemini evaluation route, four-criterion 10-point rubric, validated structured feedback, answer validation and provider-error handling.

@@ -94,7 +94,7 @@ test('rejects invalid input before contacting the provider', async () => {
 test('shows a configuration error without returning feedback', async () => {
   const response = await attempt({ questionId: 'physics-current', answer: physicsAnswer }, undefined, {});
   assert.equal(response.status, 503);
-  assert.match((await response.json()).error, /configures the Gemini API key/);
+  assert.match((await response.json()).error, /configures the Groq API key/);
 });
 
 for (const [name, mock, status, errorText] of [
@@ -152,40 +152,44 @@ for (const [name, primaryFailure] of [
   ['timeout', () => { throw new DOMException('Timed out', 'TimeoutError'); }],
   ['network', () => { throw new TypeError('Network failure'); }],
 ]) {
-  test('fixture: independently scores Physics after Gemini ' + name, async () => {
+  test('fixture: independently scores Physics after Groq ' + name, async () => {
     const calls = [];
     const response = await attempt(physicsInput, async (url, options) => {
       calls.push(new URL(url).hostname);
       if (calls.length === 1) {
-        assert.equal(options.headers.Authorization, undefined);
+        assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+        assert.equal(options.headers.Authorization, 'Bearer fixture-groq-key');
         return primaryFailure();
       }
-      assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
-      assert.equal(options.headers.Authorization, 'Bearer fixture-groq-key');
-      assert.equal(options.headers['x-goog-api-key'], undefined);
+      assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\//);
+      assert.equal(options.headers['x-goog-api-key'], env.GEMINI_API_KEY);
       const body = JSON.parse(options.body);
-      assert.equal(body.model, 'openai/gpt-oss-20b');
-      assert.equal(body.response_format.json_schema.strict, true);
-      assert.match(body.messages[0].content, /same at every point/);
-      assert.deepEqual(JSON.parse(body.messages[1].content), { candidateAnswer: physicsAnswer });
-      return groqResponse({ ...physicsFixture, total: 100 });
+      assert.equal(body.generationConfig.responseMimeType, 'application/json');
+      assert.match(body.systemInstruction.parts[0].text, /same at every point/);
+      assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), { candidateAnswer: physicsAnswer });
+      return modelResponse({ ...physicsFixture, total: 100 });
     }, bothKeys);
-    assert.deepEqual(calls, ['generativelanguage.googleapis.com', 'api.groq.com']);
-    assert.match(response.headers.get('Server-Timing'), /^groq;/);
+    assert.deepEqual(calls, ['api.groq.com', 'generativelanguage.googleapis.com']);
+    assert.match(response.headers.get('Server-Timing'), /^gemini;/);
     assert.deepEqual(await response.json(), { ...physicsFixture, total: 10 });
   });
 }
 
-test('fixture: valid primary feedback and explicit blocks both stop before fallback', async () => {
-  for (const [primary, expected] of [
-    [modelResponse(physicsFixture), 200],
-    [Response.json({ promptFeedback: { blockReason: 'SAFETY' } }), 422],
-  ]) {
-    let calls = 0;
-    const response = await attempt(physicsInput, async () => { calls++; return primary; }, bothKeys);
-    assert.equal(response.status, expected);
-    assert.equal(calls, 1);
-  }
+test('fixture: valid Groq feedback stops before fallback', async () => {
+  let calls = 0;
+  const response = await attempt(physicsInput, async () => { calls++; return groqResponse(physicsFixture); }, bothKeys);
+  assert.equal(response.status, 200);
+  assert.equal(calls, 1);
+});
+
+test('fixture: a Gemini safety block stops with 422 when Gemini is the only provider', async () => {
+  let calls = 0;
+  const response = await attempt(physicsInput, async () => {
+    calls++;
+    return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
+  }, env);
+  assert.equal(response.status, 422);
+  assert.equal(calls, 1);
 });
 
 test('fixture: validates an irrelevant answer scored by Groq alone', async () => {
@@ -247,7 +251,7 @@ test('Cohere uses its own key, validates real response shape and computes the to
     const { messages } = JSON.parse(options.body);
     assert.deepEqual(JSON.parse(messages[1].content), { candidateAnswer: physicsAnswer });
     return Response.json({ finish_reason: 'COMPLETE', message: { content: [{ type: 'text', text: JSON.stringify(physicsFixture) }] } });
-  }, { ...bothKeys, COHERE_API_KEY: 'fixture-cohere' });
+  }, { COHERE_API_KEY: 'fixture-cohere' });
   assert.equal((await response.json()).total, 10);
   assert.match(response.headers.get('Server-Timing'), /^cohere;/);
 });

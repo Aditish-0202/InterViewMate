@@ -22,7 +22,7 @@ flowchart LR
   B --> C[Typed answer]
   C --> D[POST /api/feedback]
   D --> E[Trusted question lookup and rubric]
-  E --> F[Gemini GenerateContent API]
+  E --> F[Groq Chat Completions API\nGemini / Cohere fallback]
   F --> G[Schema validation and total in code]
   G --> H[Scores, reasons, rewrite and follow-up]
 ```
