@@ -239,3 +239,24 @@ test('fixture: rejected credentials give actionable feedback without retrying Go
     assert.deepEqual(Object.keys(out), ['error']);
   }
 });
+
+test('Cohere uses its own key, validates real response shape and computes the total', async () => {
+  const response = await attempt(physicsInput, async (url, options) => {
+    assert.equal(url, 'https://api.cohere.com/v2/chat');
+    assert.equal(options.headers.Authorization, 'Bearer fixture-cohere');
+    const { messages } = JSON.parse(options.body);
+    assert.deepEqual(JSON.parse(messages[1].content), { candidateAnswer: physicsAnswer });
+    return Response.json({ finish_reason: 'COMPLETE', message: { content: [{ type: 'text', text: JSON.stringify(physicsFixture) }] } });
+  }, { ...bothKeys, COHERE_API_KEY: 'fixture-cohere' });
+  assert.equal((await response.json()).total, 10);
+  assert.match(response.headers.get('Server-Timing'), /^cohere;/);
+});
+
+test('Cohere rate limits and truncated feedback return only errors', async () => {
+  for (const [fixture, code] of [[new Response(null, { status: 429 }), 429],
+    [Response.json({ finish_reason: 'MAX_TOKENS' }), 502]]) {
+    const response = await attempt(physicsInput, async () => fixture, { COHERE_API_KEY: 'fixture' });
+    assert.equal(response.status, code);
+    assert.deepEqual(Object.keys(await response.json()), ['error']);
+  }
+});

@@ -2,6 +2,8 @@
 
 A Next.js mock interview prototype for SCSE4041 Prompt Engineering. Choose a role and, for PGT Teacher, a subject. Answer a curated question to get rubric-based coaching and an AI follow-up.
 
+Set `COHERE_API_KEY` on the server to select Cohere for feedback. This takes precedence over Gemini and Groq. The optional `COHERE_MODEL` defaults to `command-a-03-2025`. On Render, save the variable and deploy.
+
 ## Run locally
 
 1. Install Node.js 22 or later and run `npm ci`.
