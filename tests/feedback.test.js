@@ -292,3 +292,25 @@ test('a Cohere HTML denial is distinguished from a key error and its page stays 
   assert.match(line, /"pageType":"access-denied"/);
   assert.doesNotMatch(line, /Extra-private-page-data/);
 });
+
+test('Cohere switches models once after a timeout', async () => {
+  const models = [];
+  const response = await attempt(physicsInput, async (_url, options) => {
+    models.push(JSON.parse(options.body).model);
+    if (models.length === 1) throw new DOMException('Fixture deadline', 'TimeoutError');
+    return Response.json({ finish_reason: 'COMPLETE', message: { content: [{ type: 'text', text: JSON.stringify(physicsFixture) }] } });
+  }, { COHERE_API_KEY: 'fixture' });
+  assert.deepEqual(models, ['command-r7b-12-2024', 'command-a-03-2025']);
+  assert.equal((await response.json()).total, 10);
+  assert.match(response.headers.get('Server-Timing'), /command-a-03-2025/);
+});
+
+test('Cohere does not retry a rate-limit response', async () => {
+  let calls = 0;
+  const response = await attempt(physicsInput, async () => {
+    calls++;
+    return new Response(null, { status: 429 });
+  }, { COHERE_API_KEY: 'fixture' });
+  assert.equal(response.status, 429);
+  assert.equal(calls, 1);
+});

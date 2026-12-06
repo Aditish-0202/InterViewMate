@@ -2,7 +2,7 @@
 
 A Next.js mock interview prototype for SCSE4041 Prompt Engineering. Choose a role and, for PGT Teacher, a subject. Answer a curated question to get rubric-based coaching and an AI follow-up.
 
-Set `COHERE_API_KEY` on the server to select Cohere for feedback. This takes precedence over Gemini and Groq. The optional `COHERE_MODEL` defaults to `command-a-03-2025`. On Render, save the variable and deploy.
+Set `COHERE_API_KEY` on the server to select Cohere for feedback. This takes precedence over Gemini and Groq. The optional `COHERE_MODEL` defaults to `command-r7b-12-2024`. On a timeout, network failure, or temporary server error, InterviewMate can try one other Cohere model within a 55-second total budget. On Render, save the variable and deploy.
 
 ## Run locally
 
