@@ -207,3 +207,35 @@ test('fixture: no score is returned if both providers fail or backup output is i
     assert.deepEqual(Object.keys(await response.json()), ['error']);
   }
 });
+
+test('fixture: a removed model falls back to a different Gemini model', async () => {
+  const models = [];
+  const response = await attempt(physicsInput, async url => {
+    models.push(new URL(url).pathname);
+    return models.length === 1
+      ? Response.json({ error: { status: 'NOT_FOUND', message: 'Model not found' } }, { status: 404 })
+      : modelResponse(physicsFixture);
+  }, { GEMINI_API_KEY: 'fixture', GEMINI_MODEL: 'retired-model' });
+  assert.equal(models.length, 2);
+  assert.notEqual(models[0], models[1]);
+  assert.equal((await response.json()).total, 10);
+});
+
+test('fixture: rejected credentials give actionable feedback without retrying Google or exposing raw errors', async () => {
+  for (const [message, expected] of [
+    ['Your API key was reported as leaked. Example-sensitive-text.', /blocked.*replace/i],
+    ['API key not valid. Example-sensitive-text.', /update GEMINI_API_KEY/],
+    ['The caller does not have permission. Example-sensitive-text.', /permissions/],
+  ]) {
+    let calls = 0;
+    const response = await attempt(physicsInput, async () => {
+      calls++;
+      return Response.json({ error: { message } }, { status: 403 });
+    });
+    assert.equal(calls, 1);
+    const out = await response.json();
+    assert.match(out.error, expected);
+    assert.doesNotMatch(out.error, /Example-sensitive-text/);
+    assert.deepEqual(Object.keys(out), ['error']);
+  }
+});
