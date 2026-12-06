@@ -260,3 +260,18 @@ test('Cohere rate limits and truncated feedback return only errors', async () =>
     assert.deepEqual(Object.keys(await response.json()), ['error']);
   }
 });
+
+test('Cohere error diagnostics retain only allowlisted fields', async t => {
+  const calls = t.mock.method(console, 'warn', () => {});
+  const response = await attempt(physicsInput, async () => Response.json(
+    { message: 'The JSON schema was invalid: private-candidate-text private-api-key' },
+    { status: 400, headers: { 'x-request-id': '12345678-abcd-4abc-8def-123456789abc' } },
+  ), { COHERE_API_KEY: 'fixture' });
+  assert.equal(response.status, 502);
+  assert.equal(calls.mock.calls.length, 1);
+  const [line] = calls.mock.calls[0].arguments;
+  assert.match(line, /"status":400/);
+  assert.match(line, /"category":"output-format"/);
+  assert.match(line, /"requestId":"12345678-abcd-4abc-8def-123456789abc"/);
+  assert.doesNotMatch(line, /private-/);
+});
