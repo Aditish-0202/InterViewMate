@@ -192,6 +192,17 @@ test('fixture: a Gemini safety block stops with 422 when Gemini is the only prov
   assert.equal(calls, 1);
 });
 
+test('fixture: Cohere is not tried when Groq is configured', async () => {
+  const calls = [];
+  const response = await attempt(physicsInput, async url => {
+    calls.push(new URL(url).hostname);
+    return new Response(null, { status: 503 });
+  }, { GROQ_API_KEY: 'fixture-groq', COHERE_API_KEY: 'fixture-cohere' });
+  assert.equal(response.status, 502);
+  assert.deepEqual(calls, ['api.groq.com']);
+  assert.doesNotMatch((await response.json()).error, /Cohere/);
+});
+
 test('fixture: validates an irrelevant answer scored by Groq alone', async () => {
   const response = await attempt({ ...physicsInput, answer: 'idk' }, async () => groqResponse(nonAnswerFixture), { GROQ_API_KEY: 'fixture' });
   assert.deepEqual(await response.json(), { ...nonAnswerFixture, total: 0 });

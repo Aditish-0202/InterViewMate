@@ -1,8 +1,9 @@
 # Changelog — InterviewMate AI
 
 ## 6 December 2026 — Groq becomes the default provider
-- Reordered server evaluation to try **Groq first**, then Gemini, then Cohere when multiple keys are configured.
+- Reordered server evaluation to try **Groq first**, then Gemini when multiple keys are configured.
 - Groq failures (rate limit, timeout, network error, 5xx, or invalid output) now fall through to the next configured provider instead of failing the request.
+- Cohere is now used only when neither Groq nor Gemini is configured, so a blocked Cohere endpoint can no longer mask a temporary Groq/Gemini failure.
 - Kept the 75-second total budget and the same schema validation, score bounds and computed total.
 - Updated tests, `.env.example`, README and architecture notes for the new provider order.
 

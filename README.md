@@ -2,7 +2,7 @@
 
 A Next.js mock interview prototype for SCSE4041 Prompt Engineering. Choose a role and, for PGT Teacher, a subject. Answer a curated question to get rubric-based coaching and an AI follow-up.
 
-**Groq is the default feedback provider.** Set `GROQ_API_KEY` on the server (the optional `GROQ_MODEL` defaults to `openai/gpt-oss-20b`). If Groq fails, InterviewMate falls back to Gemini and then Cohere when those keys are also configured. On Render, save the variables and deploy.
+**Groq is the default feedback provider.** Set `GROQ_API_KEY` on the server (the optional `GROQ_MODEL` defaults to `openai/gpt-oss-20b`). If Groq fails, InterviewMate falls back to Gemini when `GEMINI_API_KEY` is also configured. Cohere is only used when neither Groq nor Gemini is configured. On Render, save the variables and deploy.
 
 ## Run locally
 
