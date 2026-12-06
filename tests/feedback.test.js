@@ -275,3 +275,20 @@ test('Cohere error diagnostics retain only allowlisted fields', async t => {
   assert.match(line, /"requestId":"12345678-abcd-4abc-8def-123456789abc"/);
   assert.doesNotMatch(line, /private-/);
 });
+
+test('a Cohere HTML denial is distinguished from a key error and its page stays private', async t => {
+  const calls = t.mock.method(console, 'warn', () => {});
+  let requests = 0;
+  const response = await attempt(physicsInput, async () => {
+    requests++;
+    return new Response('<html>Access denied. Extra-private-page-data</html>', {
+      status: 403, headers: { 'Content-Type': 'text/html' },
+    });
+  }, { COHERE_API_KEY: 'fixture' });
+  assert.equal(requests, 1);
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /connection to Cohere was blocked/);
+  const [line] = calls.mock.calls[0].arguments;
+  assert.match(line, /"pageType":"access-denied"/);
+  assert.doesNotMatch(line, /Extra-private-page-data/);
+});
